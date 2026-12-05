@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace CampusEvents.Tests;
 
 /// <summary>
-/// Each test owns a GUID-named SQL Server database, created from real migrations.
-/// LocalDB is the default; an explicit environment override can target an authorized test server.
+/// Cada prueba crea su propia base de datos SQL Server mediante las migraciones.
+/// Se usa LocalDB por defecto. Una variable de entorno permite usar un servidor de pruebas autorizado.
 /// </summary>
 public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 {
@@ -37,7 +37,7 @@ public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 		string raw = Environment.GetEnvironmentVariable("CEMS_TEST_SQLSERVER") ?? DefaultMasterConnection;
 		var master = new SqlConnectionStringBuilder(raw);
 
-		// Operate from master, never from an existing application database or an attached file.
+		// Usa el catálogo master para administrar las bases aisladas de prueba.
 		if (!string.Equals(master.InitialCatalog, "master", StringComparison.OrdinalIgnoreCase) ||
 			!string.IsNullOrEmpty(master.AttachDBFilename))
 		{
@@ -74,7 +74,7 @@ public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 			return;
 		}
 
-		// Release pooled connections before dropping this fixture-owned database.
+		// Libera las conexiones antes de eliminar la base creada para esta prueba.
 		await using (var targetConnection = new SqlConnection(ConnectionString))
 		{
 			SqlConnection.ClearPool(targetConnection);
@@ -86,7 +86,7 @@ public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 		var databaseId = await exists.ExecuteScalarAsync();
 		if (databaseId is not null && databaseId is not DBNull)
 		{
-			// The identifier is fixture-generated from a GUID and never accepted from a caller.
+			// Genera el nombre internamente a partir de un GUID.
 			string identifier = "[" + _databaseName + "]";
 			string sql = "ALTER DATABASE " + identifier + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
 				"DROP DATABASE " + identifier + ";";

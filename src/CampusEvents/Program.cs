@@ -1,7 +1,7 @@
 using CampusEvents.Data;
 using Microsoft.EntityFrameworkCore;
 
-// Services registration
+// Registro de servicios.
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,12 +12,12 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connectionString));
 
-// Supply the system clock to time-dependent application code.
+// Inyecta el reloj del sistema en el código que depende de la hora.
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
 var app = builder.Build();
 
-// Middleware configuration
+// Configura el procesamiento de solicitudes HTTP.
 
 if (!app.Environment.IsDevelopment())
 {
@@ -30,7 +30,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthorization();
 
-// Routes/endpoints mapping
+// Define las rutas de la aplicación.
 
 app.MapStaticAssets();
 app.MapControllerRoute(

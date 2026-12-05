@@ -9,7 +9,7 @@ public static class DbInitializer
 
 	public static async Task SeedAsync(ApplicationDbContext context, TimeProvider timeProvider)
 	{
-		// Seed independently: an unrelated Event must not suppress missing classroom records.
+		// Inserta los ejemplos por separado para que otros eventos no bloqueen su creación.
 		var organizer = await context.Users.SingleOrDefaultAsync(user => user.Id == OrganizerId);
 		if (organizer is null)
 		{
@@ -109,8 +109,8 @@ public static class DbInitializer
 			}
 		};
 
-		// These titles are stable identifiers for the *Development sample dataset*, not
-		// uniqueness requirements on Event titles created by real users.
+		// Estos títulos identifican el conjunto de ejemplos de desarrollo.
+		// Los eventos creados por usuarios pueden compartir título.
 		var existingTitles = (await context.Events.AsNoTracking()
 			.Where(item => item.OrganizerId == OrganizerId)
 			.Select(item => item.Title)

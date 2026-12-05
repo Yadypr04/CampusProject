@@ -8,3 +8,11 @@
 ## Lesson 01 manual checks
 
 Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboard focus, narrow layout, the controlled 404 for `/Events/NoSuchAction`, and the controller log.
+
+## Lesson 02 — Relational data and public catalog
+
+| Requirement | Implementation | Verification evidence | Status |
+| --- | --- | --- | --- |
+| UC-001 / FR-SRH-001 / BR-EVT-005 | EF Core query lists upcoming published events in chronological order. | SQL Server regression passed; browser list check pending. | Partially verified |
+| UC-001 public event details | Details view loads the category and organizer. Missing and non-published events return HTTP 404. | SQL Server regression for draft and missing IDs passed; browser showed Library Research Night with Published status, Academic category, Campus Events Office organizer, and capacity of 60. | Verified |
+| SRS relational persistence | SQL Server context maps events, categories, and organizers. | LocalDB running confirmed. InitialCemsCatalog generated and inspected: three tables, two foreign keys, and checks for capacity and event dates. xUnit applied the migration to isolated LocalDB databases; 2 passed, 0 failed. Development browser rendered the persisted Library Research Night detail. | Partial |

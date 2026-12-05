@@ -16,3 +16,10 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | UC-001 / FR-SRH-001 / BR-EVT-005 | EF Core query lists upcoming published events in chronological order. | SQL Server regression passed; browser list check pending. | Partially verified |
 | UC-001 public event details | Details view loads the category and organizer. Missing and non-published events return HTTP 404. | SQL Server regression for draft and missing IDs passed; browser showed Library Research Night with Published status, Academic category, Campus Events Office organizer, and capacity of 60. | Verified |
 | SRS relational persistence | SQL Server context maps events, categories, and organizers. | LocalDB running confirmed. InitialCemsCatalog generated and inspected: three tables, two foreign keys, and checks for capacity and event dates. xUnit applied the migration to isolated LocalDB databases; 2 passed, 0 failed. Development browser rendered the persisted Library Research Night detail. | Partial |
+
+## Lección 03 — Búsqueda, filtrado y paginación
+
+| Requisito | Implementación | Evidencia pendiente |
+| --- | --- | --- |
+| UC-001 / FR-SRH | El catálogo busca por título o ubicación, filtra por categoría y conserva los criterios al navegar. | Las pruebas de consulta pasaron. Falta la comprobación visual del formulario. |
+| Paginación pública | Acepta tamaños 10, 25 y 50, ajusta páginas fuera de rango y devuelve HTTP 400 para un tamaño inválido. | dotnet test: 17 aprobadas, 0 fallidas en LocalDB, incluidos los casos HTTP. Falta la confirmación visual de navegación. |

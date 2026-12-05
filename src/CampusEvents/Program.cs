@@ -47,3 +47,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
+// Permite iniciar la aplicación desde las pruebas HTTP.
+public partial class Program { }

@@ -23,3 +23,10 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | --- | --- | --- |
 | UC-001 / FR-SRH | El catálogo busca por título o ubicación, filtra por categoría y conserva los criterios al navegar. | Las pruebas de consulta pasaron. Falta la comprobación visual del formulario. |
 | Paginación pública | Acepta tamaños 10, 25 y 50, ajusta páginas fuera de rango y devuelve HTTP 400 para un tamaño inválido. | dotnet test: 17 aprobadas, 0 fallidas en LocalDB, incluidos los casos HTTP. Falta la confirmación visual de navegación. |
+
+## Lección 04 — Identidad y acceso protegido
+
+| Requisito | Implementación | Evidencia |
+| --- | --- | --- |
+| UC-002 / FR-ACC | Registro, inicio y cierre de sesión con ASP.NET Core Identity y acceso protegido a Participant. | Migración AddIdentityAuthentication aplicada. Suite acumulada en LocalDB: 25 aprobadas, 0 fallidas. Falta comprobar el flujo visual en desarrollo. |
+| Roles de Organizer y Administrator | Roles de Identity y cuentas locales configuradas mediante User Secrets. | Las pruebas HTTP verificaron el acceso según el rol de Organizer. El usuario confirmó que el inicio de sesión funcionó con las cuentas locales de Organizer y Administrator. |

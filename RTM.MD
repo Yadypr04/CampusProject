@@ -30,3 +30,10 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | --- | --- | --- |
 | UC-002 / FR-ACC | Registro, inicio y cierre de sesión con ASP.NET Core Identity y acceso protegido a Participant. | Migración AddIdentityAuthentication aplicada. Suite acumulada en LocalDB: 25 aprobadas, 0 fallidas. Falta comprobar el flujo visual en desarrollo. |
 | Roles de Organizer y Administrator | Roles de Identity y cuentas locales configuradas mediante User Secrets. | Las pruebas HTTP verificaron el acceso según el rol de Organizer. El usuario confirmó que el inicio de sesión funcionó con las cuentas locales de Organizer y Administrator. |
+
+## Lección 05 — Formularios y propiedad de eventos
+
+| Requisito | Implementación | Evidencia pendiente |
+| --- | --- | --- |
+| UC-005 / FR-EVT | Organizer ve sus propios eventos y puede crear y editar borradores propios. | Comprobar el listado, la creación y la edición en el navegador. |
+| Validación y propiedad | El servidor valida los campos, la categoría, el rol, el propietario y el estado antes de guardar. Los formularios POST requieren un token antifalsificación. | Suite acumulada en LocalDB: 36 aprobadas, 0 fallidas. |

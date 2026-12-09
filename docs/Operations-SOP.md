@@ -17,3 +17,9 @@
 ## Ensayo de empaquetado local
 
 Se compiló y empaquetó el árbol de trabajo de la lección 09 con .NET SDK 10.0.404 en configuración Release. SHA-256 del TAR local: `7DF5AFB2A70FC190AFCD6A6B7C6ED2D22B2EF7D9CAFC70D347BB7139C4E1C938`. Este ensayo precede al commit y a la ejecución completa de CI.
+
+## GitHub Actions — primera ejecución aprobada
+
+- [CEMS CI #1](https://github.com/Yadypr04/CampusProject/actions/runs/48420452172), revisión 42444d3.
+- Compilación Release, pruebas de SQL Server y publicación del ZIP completadas.
+- SHA-256 del ZIP: 63EF9BB11E294C32F92DEAFFDFD627C105E4106CE21818A8B6774739FE4D97C0.

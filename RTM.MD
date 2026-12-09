@@ -85,3 +85,4 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 - Prueba HTTP de metadatos y límite: el intento no alcanzó las aserciones porque esta sesión no pudo abrir la instancia LocalDB. El usuario ejecutó la suite en VS Code con acceso a LocalDB: 99 aprobadas, 0 fallidas y 0 omitidas (382.3 s). CI remoto pendiente.
 - Ensayo de empaquetado y SHA-256 local en docs/Operations-SOP.md.
 - Prueba manual de la lección 09 confirmada en el navegador: página de error genérica, límite de intentos de Login y flujo de inscripción y cancelación con cambios de cupo. Las mediciones de accesibilidad, compatibilidad y rendimiento siguen pendientes.
+- CI remoto comprobado: CEMS CI #1 publicó el ZIP de la revisión 42444d3. Enlace y SHA-256 registrados en docs/Operations-SOP.md.

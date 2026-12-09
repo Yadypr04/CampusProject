@@ -44,3 +44,10 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | --- | --- | --- |
 | UC-005 / BR-EVT | El propietario puede publicar un borrador futuro, cancelar un evento publicado antes de su inicio, editar un evento publicado o en borrador y eliminar un borrador mediante confirmación. | Suite acumulada en LocalDB: 56 aprobadas, 0 fallidas, 0 omitidas. Prueba manual confirmada: publicación, edición, cancelación y eliminación de un borrador. |
 | UC-001 / catálogo público | El catálogo excluye eventos cancelados y la URL de detalle existente muestra el aviso de cancelación. | La prueba HTTP pasó en LocalDB y se confirmó el flujo en el navegador. |
+
+## Lección 07 — Inscripciones y capacidad
+
+| Requisito | Implementación | Evidencia |
+| --- | --- | --- |
+| UC-003 / UC-004 | Inscripción con Identity, lista personal y cancelación de inscripciones propias antes del inicio. | Migración AddParticipantRegistrations generada y revisada. Las pruebas aplicaron la migración a bases aisladas de LocalDB. Prueba manual confirmada: la inscripción ocupa un cupo y la cancelación lo libera. |
+| Capacidad e integridad | Índice único usuario-evento y transacciones en SQL Server para coordinar el último cupo con la edición de capacidad. | Suite acumulada en LocalDB: 70 aprobadas, 0 fallidas, 0 omitidas. Incluye pruebas de duplicados y competencia por el último cupo. |

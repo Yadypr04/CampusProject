@@ -37,3 +37,10 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | --- | --- | --- |
 | UC-005 / FR-EVT | Organizer ve sus propios eventos y puede crear y editar borradores propios. | Comprobar el listado, la creación y la edición en el navegador. |
 | Validación y propiedad | El servidor valida los campos, la categoría, el rol, el propietario y el estado antes de guardar. Los formularios POST requieren un token antifalsificación. | Suite acumulada en LocalDB: 36 aprobadas, 0 fallidas. |
+
+## Lección 06 — Ciclo de vida de eventos
+
+| Requisito | Implementación | Evidencia |
+| --- | --- | --- |
+| UC-005 / BR-EVT | El propietario puede publicar un borrador futuro, cancelar un evento publicado antes de su inicio, editar un evento publicado o en borrador y eliminar un borrador mediante confirmación. | Suite acumulada en LocalDB: 56 aprobadas, 0 fallidas, 0 omitidas. Prueba manual confirmada: publicación, edición, cancelación y eliminación de un borrador. |
+| UC-001 / catálogo público | El catálogo excluye eventos cancelados y la URL de detalle existente muestra el aviso de cancelación. | La prueba HTTP pasó en LocalDB y se confirmó el flujo en el navegador. |

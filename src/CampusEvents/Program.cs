@@ -1,12 +1,20 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
-builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+var zoneId = builder.Configuration["ApplicationTimeZone"];
+TimeProvider clock = string.IsNullOrWhiteSpace(zoneId)
+	? TimeProvider.System
+	: new ApplicationTimeProvider(TimeZoneInfo.FindSystemTimeZoneById(zoneId), TimeProvider.System);
+builder.Services.AddSingleton<TimeProvider>(clock);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
 	?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
@@ -29,9 +37,66 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
 	options.LoginPath = "/Account/Login";
 	options.AccessDeniedPath = "/Account/AccessDenied";
+	options.Cookie.HttpOnly = true;
+	options.Cookie.SameSite = SameSiteMode.Lax;
+	options.Cookie.SecurePolicy = builder.Environment.IsProduction() ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+});
+
+builder.Services.AddScoped<RegistrationService>();
+
+// Conserva solo metadatos de la solicitud y su resultado.
+builder.Services.AddHttpLogging(options =>
+{
+	options.LoggingFields = HttpLoggingFields.RequestMethod | HttpLoggingFields.RequestPath |
+		HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
+	options.CombineLogs = true;
+});
+
+var accountWindow = builder.Configuration.GetValue("AccountRateLimit:WindowSeconds", 60);
+if (accountWindow < 1)
+{
+	throw new InvalidOperationException("AccountRateLimit:WindowSeconds must be positive.");
+}
+
+builder.Services.AddRateLimiter(options =>
+{
+	options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+	options.AddPolicy("account-post", context =>
+	{
+		// Usa la acción resuelta para que las rutas equivalentes compartan el mismo límite.
+		var action = context.GetRouteValue("action")?.ToString()?.ToUpperInvariant();
+		var address = context.Connection.RemoteIpAddress;
+		if (address?.IsIPv4MappedToIPv6 == true)
+		{
+			address = address.MapToIPv4();
+		}
+
+		return RateLimitPartition.GetFixedWindowLimiter(
+			(action, address?.ToString() ?? "unknown"),
+			_ => new FixedWindowRateLimiterOptions
+			{
+				PermitLimit = 5,
+				Window = TimeSpan.FromSeconds(accountWindow),
+				QueueLimit = 0,
+				AutoReplenishment = true
+			});
+	});
+
+	options.OnRejected = async (context, cancellationToken) =>
+	{
+		if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+		{
+			context.HttpContext.Response.Headers.RetryAfter =
+				Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+		}
+		await context.HttpContext.Response.WriteAsync(
+			"Too many attempts. Please try again later.", cancellationToken);
+	};
 });
 
 var app = builder.Build();
+
+app.UseHttpLogging();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -42,6 +107,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -51,3 +51,11 @@ Record actual results for Home, Events, Privacy, shared navigation, CSS, keyboar
 | --- | --- | --- |
 | UC-003 / UC-004 | Inscripción con Identity, lista personal y cancelación de inscripciones propias antes del inicio. | Migración AddParticipantRegistrations generada y revisada. Las pruebas aplicaron la migración a bases aisladas de LocalDB. Prueba manual confirmada: la inscripción ocupa un cupo y la cancelación lo libera. |
 | Capacidad e integridad | Índice único usuario-evento y transacciones en SQL Server para coordinar el último cupo con la edición de capacidad. | Suite acumulada en LocalDB: 70 aprobadas, 0 fallidas, 0 omitidas. Incluye pruebas de duplicados y competencia por el último cupo. |
+
+## Lección 08 — Supervisión de inscripciones y administración
+
+| Requisito | Implementación | Evidencia |
+| --- | --- | --- |
+| UC-006 | Organizer ve participantes y cupos de eventos propios. La lectura entre propietarios requiere también el rol Administrator. | Suite acumulada: 85 aprobadas, 0 fallidas, 0 omitidas. Comprobación manual confirmada: Organizer vio a Alex Morgan en la lista del evento. |
+| UC-007 | Administrator concede o retira Organizer y administra categorías. El índice único impide nombres duplicados y se protege la eliminación de categorías en uso. | Migración EnforceCategoryNameUniqueness generada y revisada. La suite aplicó la migración en las bases de prueba de LocalDB. Verificación manual confirmada: conceder y retirar el rol Organizer y crear, editar y eliminar una categoría de prueba. |
+| UC-008 | Administrator consulta todos los eventos con paginación y cancela eventos publicados que todavía no empiezan. | Suite acumulada: 85 aprobadas, 0 fallidas, 0 omitidas. Verificación manual confirmada: supervisión y cancelación de un evento publicado de otro organizador. |

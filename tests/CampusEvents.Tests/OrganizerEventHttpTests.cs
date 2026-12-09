@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -19,6 +20,154 @@ namespace CampusEvents.Tests;
 
 public class OrganizerEventHttpTests
 {
+	[Theory]
+	[InlineData("publish", true)]
+	[InlineData("publish", false)]
+	[InlineData("organizer-cancel", true)]
+	[InlineData("organizer-cancel", false)]
+	[InlineData("admin-cancel", true)]
+	[InlineData("admin-cancel", false)]
+	[InlineData("registration-cancel", true)]
+	[InlineData("registration-cancel", false)]
+	[InlineData("register", true)]
+	[InlineData("register", false)]
+	public async Task EventWriters_ObserveTheCommittedDecisionOfTheLockHolder(string operation, bool primaryFirst)
+	{
+		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+		var clock = FixedClock();
+		var observation = new EventLockObservation();
+		using var host = CreateHost(database, clock, observation);
+		var (ownerId, _) = await AccountsAsync(host);
+		await GrantAdministratorAsync(host, OtherEmail);
+		var categoryId = await CategoryAsync(database);
+		var initialStatus = operation == "publish" ? EventStatus.Draft : EventStatus.Published;
+		var eventId = await EventAsync(database, categoryId, ownerId, "Concurrent workshop", initialStatus);
+		var registrationId = 0;
+		if (operation == "registration-cancel")
+		{
+			await using var arrange = database.CreateContext();
+			var participantId = await arrange.Users.Where(user => user.Email == ParticipantEmail)
+				.Select(user => user.Id).SingleAsync();
+			var row = new Registration
+			{
+				EventId = eventId, UserId = participantId, CreatedAt = clock.GetLocalNow().DateTime
+			};
+			arrange.Registrations.Add(row);
+			await arrange.SaveChangesAsync();
+			registrationId = row.Id;
+		}
+
+		using var organizer = Browser(host);
+		using var secondOrganizer = Browser(host);
+		using var participant = Browser(host);
+		using var administrator = Browser(host);
+		await SignInAsync(organizer, OwnerEmail);
+		await SignInAsync(secondOrganizer, OwnerEmail);
+		await SignInAsync(participant, ParticipantEmail);
+		await SignInAsync(administrator, OtherEmail);
+		var organizerToken = await FormTokenAsync(organizer, $"/Events/Edit/{eventId}");
+		var past = clock.GetLocalNow().DateTime.AddHours(-2);
+		var edit = ValidFields(categoryId, organizerToken);
+		edit["StartDateTime"] = past.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture);
+		edit["EndDateTime"] = past.AddHours(1).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+		var actor = operation switch
+		{
+			"admin-cancel" => administrator,
+			"registration-cancel" or "register" => participant,
+			_ => secondOrganizer
+		};
+		var tokenSource = operation switch
+		{
+			"admin-cancel" => "/Admin/Events",
+			"registration-cancel" or "register" => "/Participant",
+			_ => "/Events/Create"
+		};
+		var token = await FormTokenAsync(actor, tokenSource);
+		var secondaryPath = operation switch
+		{
+			"publish" => $"/Events/Publish/{eventId}",
+			"organizer-cancel" => $"/Events/Cancel/{eventId}",
+			"admin-cancel" => $"/Admin/CancelEvent/{eventId}?page=2&pageSize=25",
+			"registration-cancel" => $"/Registrations/Cancel/{registrationId}",
+			_ => $"/Registrations/Register/{eventId}"
+		};
+		var command = new Dictionary<string, string> { ["__RequestVerificationToken"] = token };
+		Task<HttpResponseMessage> PrimaryAsync() => operation == "register"
+			? SendFormAsync(organizer, $"/Events/Cancel/{eventId}",
+				new Dictionary<string, string> { ["__RequestVerificationToken"] = organizerToken })
+			: SendFormAsync(organizer, $"/Events/Edit/{eventId}", edit);
+		Task<HttpResponseMessage> SecondaryAsync() => SendFormAsync(actor, secondaryPath, command);
+
+		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+		var first = primaryFirst ? PrimaryAsync() : SecondaryAsync();
+		Task<HttpResponseMessage>? second = null;
+		try
+		{
+			var firstSession = await observation.FirstSession.WaitAsync(deadline.Token);
+			second = primaryFirst ? SecondaryAsync() : PrimaryAsync();
+			var secondSession = await observation.SecondSession.WaitAsync(deadline.Token);
+			Assert.NotEqual(firstSession, secondSession);
+			await EventLockObservation.WaitForBlockingAsync(database.ConnectionString,
+				firstSession, secondSession, deadline.Token);
+		}
+		finally
+		{
+			// Libera siempre el primer comando antes de que se limpie la base de prueba.
+			observation.Release();
+			await first.WaitAsync(TimeSpan.FromSeconds(35));
+			if (second is not null)
+			{
+				await second.WaitAsync(TimeSpan.FromSeconds(35));
+			}
+		}
+
+		using var primary = await (primaryFirst ? first : second!);
+		using var secondary = await (primaryFirst ? second! : first);
+		Assert.Equal("/Events/Manage", Location(primary).AbsolutePath);
+		var destination = Location(secondary);
+		var expectedDestination = operation switch
+		{
+			"admin-cancel" => "/Admin/Events",
+			"registration-cancel" => "/Registrations/Mine",
+			"register" when primaryFirst => "/Events",
+			"register" => $"/Events/Details/{eventId}",
+			_ => "/Events/Manage"
+		};
+		Assert.Equal(expectedDestination, destination.AbsolutePath);
+		if (operation == "admin-cancel")
+		{
+			var paging = QueryHelpers.ParseQuery(destination.Query);
+			Assert.Equal("2", paging["page"].ToString());
+			Assert.Equal("25", paging["pageSize"].ToString());
+		}
+
+		var actual = await ReadEventAsync(database, eventId);
+		Assert.Equal(ownerId, actual.OrganizerId);
+		var expectedStatus = operation switch
+		{
+			"publish" when !primaryFirst => EventStatus.Published,
+			"register" => EventStatus.Cancelled,
+			"organizer-cancel" or "admin-cancel" when !primaryFirst => EventStatus.Cancelled,
+			_ => initialStatus
+		};
+		Assert.Equal(expectedStatus, actual.Status);
+		if (operation != "register")
+		{
+			var editRefused = !primaryFirst && (operation == "organizer-cancel" || operation == "admin-cancel");
+			Assert.Equal(editRefused ? new DateTime(2026, 5, 1, 10, 0, 0) : past, actual.StartDateTime);
+		}
+
+		await using var verify = database.CreateContext();
+		var count = await verify.Registrations.CountAsync(row => row.EventId == eventId);
+		Assert.Equal(operation switch
+		{
+			"registration-cancel" when primaryFirst => 1,
+			"register" when !primaryFirst => 1,
+			_ => 0
+		}, count);
+	}
+
 	private const string OwnerEmail = "owner@example.test";
 	private const string OtherEmail = "other@example.test";
 	private const string ParticipantEmail = "participant@example.test";
@@ -32,7 +181,8 @@ public class OrganizerEventHttpTests
 		return clock;
 	}
 
-	private static WebApplicationFactory<Program> CreateHost(IsolatedSqlServerDatabase database, FakeTimeProvider clock)
+	private static WebApplicationFactory<Program> CreateHost(IsolatedSqlServerDatabase database, FakeTimeProvider clock,
+		EventLockObservation? lockObservation = null)
 	{
 		return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
 		{
@@ -51,6 +201,10 @@ public class OrganizerEventHttpTests
 				services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
 				services.RemoveAll<ApplicationDbContext>();
 				services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(database.ConnectionString));
+				if (lockObservation is not null)
+				{
+					services.ConfigureDbContext<ApplicationDbContext>(options => options.AddInterceptors(lockObservation));
+				}
 				services.RemoveAll<TimeProvider>();
 				services.AddSingleton<TimeProvider>(clock);
 			});
@@ -130,7 +284,7 @@ public class OrganizerEventHttpTests
 
 		var owner = await Add(OwnerEmail, true);
 		var other = await Add(OtherEmail, true);
-		await Add(ParticipantEmail, false); // Authenticated baseline: no Participant role.
+		await Add(ParticipantEmail, false); // La cuenta normal solo necesita estar autenticada.
 		return (owner.Id, other.Id);
 	}
 
@@ -241,7 +395,7 @@ public class OrganizerEventHttpTests
 		using var browser = Browser(host);
 		await SignInAsync(browser, OwnerEmail);
 		var fields = ValidFields(category, await FormTokenAsync(browser, "/Events/Create"));
-		fields["OrganizerId"] = otherId; // Forged fields must not bind to EventInputModel.
+		fields["OrganizerId"] = otherId; // El formulario de entrada no acepta el propietario.
 		fields["Status"] = "Published";
 		fields["CreatedAt"] = "2000-01-01T00:00:00";
 		var result = await SendFormAsync(browser, "/Events/Create", fields);
@@ -286,8 +440,8 @@ public class OrganizerEventHttpTests
 		var result = await SendFormAsync(browser, "/Events/Create", fields);
 		Assert.Equal(HttpStatusCode.OK, result.StatusCode);
 		var html = await result.Content.ReadAsStringAsync();
-		Assert.Contains("Engineering Hall", html); // Submitted valid input retained.
-		Assert.Contains("Academic", html); // Options rebuilt.
+		Assert.Contains("Engineering Hall", html); // Se conserva el valor válido enviado.
+		Assert.Contains("Academic", html); // Se vuelven a cargar las opciones.
 		Assert.Contains("validation-summary", html);
 		Assert.Contains(invalid switch
 		{
@@ -958,7 +1112,10 @@ public class OrganizerEventHttpTests
 	public async Task OrganizerOversight_OwnerForeignAndDualRoleScopesAreEnforced()
 	{
 		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
-		using var host = CreateHost(database, FixedClock());
+		using var capture = new RequestLogCapture();
+		using var baseline = CreateHost(database, FixedClock());
+		using var host = baseline.WithWebHostBuilder(builder =>
+			builder.ConfigureLogging(logging => logging.AddProvider(capture)));
 		var (ownerId, otherId) = await AccountsAsync(host);
 		var categoryId = await CategoryAsync(database);
 		var ownedId = await EventAsync(database, categoryId, ownerId, "Owned Oversight", EventStatus.Published);
@@ -983,6 +1140,12 @@ public class OrganizerEventHttpTests
 		var foreign = await owner.GetAsync($"/Events/Registrations/{foreignId}");
 		Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
 		Assert.DoesNotContain(ParticipantEmail, await foreign.Content.ReadAsStringAsync());
+		var refusalLog = Assert.Single(capture.Entries, entry =>
+			entry.Message.StartsWith("Security action RegistrationRosterRead ", StringComparison.Ordinal)).Message;
+		Assert.Contains(ownerId, refusalLog);
+		Assert.Contains($"Event/{foreignId}: Unavailable", refusalLog);
+		Assert.Contains("trace", refusalLog);
+		Assert.DoesNotContain(ParticipantEmail, refusalLog);
 
 		using var participant = Browser(host);
 		await SignInAsync(participant, ParticipantEmail);
@@ -1105,8 +1268,11 @@ public class OrganizerEventHttpTests
 	public async Task OrganizerRole_GrantAndRemoveChangeMembershipOnly()
 	{
 		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
-		using var host = CreateHost(database, FixedClock());
-		await AccountsAsync(host);
+		using var capture = new RequestLogCapture();
+		using var baseline = CreateHost(database, FixedClock());
+		using var host = baseline.WithWebHostBuilder(builder =>
+			builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+		var (actingAdminId, _) = await AccountsAsync(host);
 		await GrantAdministratorAsync(host, OwnerEmail);
 		var categoryId = await CategoryAsync(database);
 
@@ -1128,6 +1294,14 @@ public class OrganizerEventHttpTests
 		var fields = new Dictionary<string, string> { ["__RequestVerificationToken"] = token };
 		var grant = await SendFormAsync(admin, $"/AdminUsers/GrantOrganizer/{participantId}", fields);
 		Assert.Equal("/AdminUsers", Location(grant).AbsolutePath);
+		var duplicateGrant = await SendFormAsync(admin, $"/AdminUsers/GrantOrganizer/{participantId}", fields);
+		Assert.Equal("/AdminUsers", Location(duplicateGrant).AbsolutePath);
+		var grantLog = Assert.Single(capture.Entries, entry =>
+			entry.Message.StartsWith("Security action OrganizerGrant ", StringComparison.Ordinal)).Message;
+		Assert.Contains(actingAdminId, grantLog);
+		Assert.Contains($"User/{participantId}: Succeeded", grantLog);
+		Assert.DoesNotContain(ParticipantEmail, grantLog);
+		Assert.DoesNotContain(Password, grantLog);
 		var ownedId = await EventAsync(database, categoryId, participantId, "Stable Ownership", EventStatus.Draft);
 
 		using var promoted = Browser(host);

@@ -3,6 +3,7 @@ using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CampusEvents.Controllers;
 
@@ -27,6 +28,7 @@ public class AccountController : Controller
 	[HttpPost]
 	[AllowAnonymous]
 	[ValidateAntiForgeryToken]
+	[EnableRateLimiting("account-post")]
 	public async Task<IActionResult> Register(RegisterViewModel model)
 	{
 		if (!ModelState.IsValid)
@@ -70,6 +72,7 @@ public class AccountController : Controller
 	[HttpPost]
 	[AllowAnonymous]
 	[ValidateAntiForgeryToken]
+	[EnableRateLimiting("account-post")]
 	public async Task<IActionResult> Login(LoginViewModel model)
 	{
 		if (!ModelState.IsValid)

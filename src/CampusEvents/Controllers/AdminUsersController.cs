@@ -12,10 +12,14 @@ namespace CampusEvents.Controllers;
 public class AdminUsersController : Controller
 {
 	private readonly UserManager<ApplicationUser> _userManager;
+	private readonly ILogger<AdminUsersController> _logger;
+	private readonly TimeProvider _timeProvider;
 
-	public AdminUsersController(UserManager<ApplicationUser> userManager)
+	public AdminUsersController(UserManager<ApplicationUser> userManager, ILogger<AdminUsersController> logger, TimeProvider timeProvider)
 	{
 		_userManager = userManager;
+		_logger = logger;
+		_timeProvider = timeProvider;
 	}
 
 	[HttpGet]
@@ -63,6 +67,7 @@ public class AdminUsersController : Controller
 			return RedirectToAction(nameof(Index));
 		}
 
+		LogRoleChange("OrganizerGrant", user.Id);
 		TempData["StatusMessage"] = $"Organizer access was granted to {user.DisplayName}.";
 
 		return RedirectToAction(nameof(Index));
@@ -95,8 +100,14 @@ public class AdminUsersController : Controller
 			return RedirectToAction(nameof(Index));
 		}
 
+		LogRoleChange("OrganizerRemove", user.Id);
 		TempData["StatusMessage"] = $"Organizer access was removed from {user.DisplayName}.";
 
 		return RedirectToAction(nameof(Index));
+	}
+	private void LogRoleChange(string action, string userId)
+	{
+		_logger.LogInformation("Security action {Action} by {ActorId} on User/{TargetId}: {Outcome}; trace {TraceId}; UTC {OccurredAtUtc}",
+			action, _userManager.GetUserId(User), userId, "Succeeded", HttpContext.TraceIdentifier, _timeProvider.GetUtcNow());
 	}
 }

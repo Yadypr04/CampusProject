@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -19,6 +20,80 @@ namespace CampusEvents.Tests;
 
 public class AuthenticationHttpTests
 {
+	[Fact]
+	public async Task AccountBudgetAndHandledFault_LogOnlyRequestMetadata()
+	{
+		const string category = "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware";
+		const string rejectedEmail = "rejected-after-budget@example.test";
+		const string passwordMarker = "SyntheticPassword905!";
+		const string queryMarker = "SyntheticQueryMarker";
+		const string cookieMarker = "SyntheticCookieMarker";
+		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+		using var capture = new RequestLogCapture();
+		using var baseline = CreateHost(database, FixedClock());
+		using var host = baseline.WithWebHostBuilder(builder =>
+			builder.ConfigureLogging(logging =>
+			{
+				logging.AddFilter<RequestLogCapture>(category, LogLevel.Information);
+				logging.AddProvider(capture);
+			}));
+		using var browser = CreateBrowserClient(host);
+		using var request = new HttpRequestMessage(HttpMethod.Get, "/?probe=" + queryMarker);
+		request.Headers.Add("Cookie", "fixture=" + cookieMarker);
+		using var page = await browser.SendAsync(request);
+		Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+		var registerToken = await AntiforgeryTokenAsync(browser, "/Account/Register");
+		for (var attempt = 0; attempt < 5; attempt++)
+		{
+			using var allowed = await browser.PostAsync("/Account/Register", new FormUrlEncodedContent(
+				new Dictionary<string, string> { ["__RequestVerificationToken"] = registerToken }));
+			Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+		}
+
+		using var rejected = await browser.PostAsync("/Account/Register", new FormUrlEncodedContent(
+			new Dictionary<string, string>
+			{
+				["DisplayName"] = "Synthetic Test",
+				["Email"] = rejectedEmail,
+				["Password"] = passwordMarker,
+				["ConfirmPassword"] = passwordMarker,
+				["__RequestVerificationToken"] = registerToken
+			}));
+		Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+		Assert.NotNull(rejected.Headers.RetryAfter);
+		Assert.Contains("Too many attempts.", await rejected.Content.ReadAsStringAsync());
+		await using var verify = database.CreateContext();
+		Assert.False(await verify.Users.AnyAsync(user => user.Email == rejectedEmail));
+
+		// Los intentos de registro tienen un presupuesto distinto al inicio de sesión.
+		var loginToken = await AntiforgeryTokenAsync(browser, "/Account/Login");
+		using var login = await browser.PostAsync("/Account/Login", new FormUrlEncodedContent(
+			new Dictionary<string, string>
+			{
+				["Email"] = rejectedEmail,
+				["Password"] = passwordMarker,
+				["__RequestVerificationToken"] = loginToken
+			}));
+		Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+		using var fault = await browser.GetAsync("/__test-only/fault");
+		Assert.Equal(HttpStatusCode.InternalServerError, fault.StatusCode);
+		var body = await fault.Content.ReadAsStringAsync();
+		Assert.Contains("Something went wrong", body);
+		Assert.Contains("Reference:", body);
+		Assert.DoesNotContain("SyntheticFaultMarker", body);
+
+		var logs = capture.Entries.Where(entry => entry.Category == category)
+			.Select(entry => entry.Message).ToArray();
+		Assert.Contains(logs, message => message.Contains("GET") && message.Contains("200") && message.Contains("Duration"));
+		Assert.Contains(logs, message => message.Contains("/Account/Register") && message.Contains("POST") && message.Contains("429"));
+		Assert.Contains(logs, message => message.Contains("/__test-only/fault") && message.Contains("500"));
+		foreach (var sample in new[] { rejectedEmail, passwordMarker, queryMarker, cookieMarker, registerToken, loginToken })
+		{
+			Assert.DoesNotContain(sample, string.Join("\n", logs));
+		}
+	}
+
 	private const string ParticipantEmail = "student@example.test";
 	private const string ParticipantPassword = "CampusTestPassword1!";
 

@@ -62,7 +62,7 @@ jobs:
           WEBAPP_HOST: ${{ vars.AZURE_WEBAPP_HOSTNAME }}
         run: |
           set -euo pipefail
-          [[ "$WEBAPP_HOST" =~ ^[a-zA-Z0-9-]+\.azurewebsites\.net$ ]]
+          [[ "$WEBAPP_HOST" =~ ^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)?\.azurewebsites\.net$ ]]
           url="https://$WEBAPP_HOST"
           curl --fail --silent --show-error --retry 8 --retry-delay 10 \
             --retry-connrefused --max-time 45 "$url/Events" -o catalog.html
